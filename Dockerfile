@@ -50,5 +50,11 @@ FROM postgres:${PG_MAJOR}-bookworm AS runtime
 
 ARG PG_MAJOR
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        postgresql-${PG_MAJOR}-cron \
+        postgresql-${PG_MAJOR}-repack \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY --from=pgx-ulid-builder /usr/share/postgresql/${PG_MAJOR}/extension/*ulid* /usr/share/postgresql/${PG_MAJOR}/extension/
 COPY --from=pgx-ulid-builder /usr/lib/postgresql/${PG_MAJOR}/lib/*ulid* /usr/lib/postgresql/${PG_MAJOR}/lib/
