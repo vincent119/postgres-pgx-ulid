@@ -4,6 +4,8 @@ ARG PG_MAJOR=18
 ARG PGRX_VERSION=0.17.0
 ARG PGX_ULID_REPO=https://github.com/pksunkara/pgx_ulid.git
 ARG PGX_ULID_REF=master
+ARG PGVECTOR_REPO=https://github.com/pgvector/pgvector.git
+ARG PGVECTOR_REF=v0.8.5
 ARG CARGO_BUILD_JOBS=1
 
 FROM postgres:${PG_MAJOR}-bookworm AS pgx-ulid-builder
@@ -46,6 +48,29 @@ WORKDIR /tmp/pgx_ulid
 
 RUN cargo pgrx install --release --pg-config /usr/lib/postgresql/${PG_MAJOR}/bin/pg_config
 
+FROM postgres:${PG_MAJOR}-bookworm AS pgvector-builder
+
+ARG PG_MAJOR
+ARG PGVECTOR_REPO
+ARG PGVECTOR_REF
+
+USER root
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        build-essential \
+        ca-certificates \
+        git \
+        postgresql-server-dev-${PG_MAJOR} \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN git clone --depth=1 --branch "${PGVECTOR_REF}" "${PGVECTOR_REPO}" /tmp/pgvector
+
+WORKDIR /tmp/pgvector
+
+RUN make \
+    && make install
+
 FROM postgres:${PG_MAJOR}-bookworm AS runtime
 
 ARG PG_MAJOR
@@ -58,3 +83,6 @@ RUN apt-get update \
 
 COPY --from=pgx-ulid-builder /usr/share/postgresql/${PG_MAJOR}/extension/*ulid* /usr/share/postgresql/${PG_MAJOR}/extension/
 COPY --from=pgx-ulid-builder /usr/lib/postgresql/${PG_MAJOR}/lib/*ulid* /usr/lib/postgresql/${PG_MAJOR}/lib/
+COPY --from=pgvector-builder /usr/share/postgresql/${PG_MAJOR}/extension/vector* /usr/share/postgresql/${PG_MAJOR}/extension/
+COPY --from=pgvector-builder /usr/lib/postgresql/${PG_MAJOR}/lib/vector.so /usr/lib/postgresql/${PG_MAJOR}/lib/
+COPY --from=pgvector-builder /usr/lib/postgresql/${PG_MAJOR}/lib/bitcode/vector* /usr/lib/postgresql/${PG_MAJOR}/lib/bitcode/

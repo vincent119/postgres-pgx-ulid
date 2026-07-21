@@ -5,6 +5,7 @@
 This project builds a custom PostgreSQL 18 image containing:
 
 - `pgx_ulid`, which provides the `ulid` type and ULID generation functions
+- `pgvector`, which provides the `vector` type and vector similarity search
 - `pg_cron`, which provides an in-database job scheduler
 - `pg_repack`, which reorganizes tables and indexes with reduced locking
 - `btree_gist`, which is included in the PostgreSQL contrib packages
@@ -36,7 +37,7 @@ docker context use desktop-linux
 
 ## Build the image
 
-The default build uses PostgreSQL 18, `pgrx` 0.17.0, and the `master` branch of `pgx_ulid`:
+The default build uses PostgreSQL 18, `pgrx` 0.17.0, the `master` branch of `pgx_ulid`, and the `v0.8.5` tag of `pgvector`:
 
 ```bash
 make build
@@ -70,6 +71,12 @@ For production builds, pin `PGX_ULID_REF` to a verified release tag or commit in
 
 ```bash
 make build TAG=18-pgx-ulid-0.2.3 PGX_ULID_REF=v0.2.3
+```
+
+You can also pin `PGVECTOR_REF`:
+
+```bash
+make build TAG=18-pgvector-0.8.5 PGVECTOR_REF=v0.8.5
 ```
 
 ## Push the image
@@ -159,6 +166,7 @@ Connect to the target database and run:
 ```sql
 CREATE EXTENSION IF NOT EXISTS pgx_ulid;
 CREATE EXTENSION IF NOT EXISTS btree_gist;
+CREATE EXTENSION IF NOT EXISTS vector;
 ```
 
 When installed manually with `cargo pgrx install`, the extension name is `pgx_ulid`. Do not use `CREATE EXTENSION ulid` from older documentation.
@@ -168,7 +176,7 @@ Verify the installed extensions:
 ```sql
 SELECT extname
 FROM pg_extension
-WHERE extname IN ('pgx_ulid', 'btree_gist')
+WHERE extname IN ('pgx_ulid', 'btree_gist', 'vector')
 ORDER BY extname;
 ```
 
@@ -190,6 +198,40 @@ CREATE TABLE example (
 ```
 
 `gen_ulid()` is the standard generator exposed by the current `pgx_ulid` extension. Do not use `generate_ulid()` from older verification scripts.
+
+## Use pgvector
+
+Create a table with a vector column:
+
+```sql
+CREATE TABLE items (
+    id bigserial PRIMARY KEY,
+    embedding vector(3) NOT NULL
+);
+```
+
+Insert vectors:
+
+```sql
+INSERT INTO items (embedding)
+VALUES ('[1,2,3]'), ('[4,5,6]');
+```
+
+Query the nearest rows by L2 distance:
+
+```sql
+SELECT *
+FROM items
+ORDER BY embedding <-> '[3,1,2]'
+LIMIT 5;
+```
+
+Common distance operators include:
+
+- `<->`: L2 distance
+- `<#>`: negative inner product
+- `<=>`: cosine distance
+- `<+>`: L1 distance
 
 ## Use pg_cron
 

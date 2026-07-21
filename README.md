@@ -5,6 +5,7 @@
 此專案建立自訂 PostgreSQL 18 image，內含：
 
 - `pgx_ulid`：提供 `ulid` 型別與 ULID 產生函式
+- `pgvector`：提供 `vector` 型別與向量相似度搜尋
 - `pg_cron`：提供 PostgreSQL 內部排程功能
 - `pg_repack`：降低長時間鎖定的資料表與索引重整工具
 - `btree_gist`：由 PostgreSQL contrib 套件提供，可直接建立
@@ -36,7 +37,7 @@ docker context use desktop-linux
 
 ## 建置 image
 
-預設建置 PostgreSQL 18、`pgrx` 0.17.0，並從 `pgx_ulid` 的 `master` branch 取得原始碼：
+預設建置 PostgreSQL 18、`pgrx` 0.17.0，並從 `pgx_ulid` 的 `master` branch 與 `pgvector` 的 `v0.8.5` tag 取得原始碼：
 
 ```bash
 make build
@@ -70,6 +71,12 @@ make print-config
 
 ```bash
 make build TAG=18-pgx-ulid-0.2.3 PGX_ULID_REF=v0.2.3
+```
+
+也可指定 `PGVECTOR_REF`，例如：
+
+```bash
+make build TAG=18-pgvector-0.8.5 PGVECTOR_REF=v0.8.5
 ```
 
 ## 推送 image
@@ -159,6 +166,7 @@ kubectl get pod <pod-name> -n <namespace> \
 ```sql
 CREATE EXTENSION IF NOT EXISTS pgx_ulid;
 CREATE EXTENSION IF NOT EXISTS btree_gist;
+CREATE EXTENSION IF NOT EXISTS vector;
 ```
 
 手動透過 `cargo pgrx install` 安裝時，extension 名稱為 `pgx_ulid`。不要使用舊文件中的 `CREATE EXTENSION ulid`。
@@ -168,7 +176,7 @@ CREATE EXTENSION IF NOT EXISTS btree_gist;
 ```sql
 SELECT extname
 FROM pg_extension
-WHERE extname IN ('pgx_ulid', 'btree_gist')
+WHERE extname IN ('pgx_ulid', 'btree_gist', 'vector')
 ORDER BY extname;
 ```
 
@@ -190,6 +198,40 @@ CREATE TABLE example (
 ```
 
 `gen_ulid()` 是目前 `pgx_ulid` 提供的一般產生函式。不要使用舊版驗證內容中的 `generate_ulid()`。
+
+## 使用 pgvector
+
+建立向量欄位：
+
+```sql
+CREATE TABLE items (
+    id bigserial PRIMARY KEY,
+    embedding vector(3) NOT NULL
+);
+```
+
+寫入向量：
+
+```sql
+INSERT INTO items (embedding)
+VALUES ('[1,2,3]'), ('[4,5,6]');
+```
+
+依 L2 距離查詢最接近的資料：
+
+```sql
+SELECT *
+FROM items
+ORDER BY embedding <-> '[3,1,2]'
+LIMIT 5;
+```
+
+常用距離運算子包含：
+
+- `<->`：L2 距離
+- `<#>`：inner product 的負值
+- `<=>`：cosine distance
+- `<+>`：L1 距離
 
 ## 使用 pg_cron
 
